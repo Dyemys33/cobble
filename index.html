@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="pt-pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nexus Cobblemon Elite - Evolution Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Syncopate:wght@400;700&family=Inter:wght@300;400;700&family=Space+Mono&display=swap');
+
+        :root {
+            --primary: #ff1f44;
+            --primary-glow: rgba(255, 31, 68, 0.4);
+            --bg: #030303;
+            --card-bg: rgba(10, 10, 10, 0.8);
+        }
+
+        body {
+            margin: 0;
+            background-color: var(--bg);
+            color: white;
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.5;
+        }
+
+        .vignette {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle, transparent 20%, black 150%);
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .scroll-section {
+            position: relative;
+            z-index: 10;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            padding: 0 8%;
+            perspective: 2000px;
+        }
+
+        .content-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(40px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 2.5rem;
+            border-radius: 40px;
+            width: 100%;
+            max-width: 500px;
+            opacity: 0;
+            transform-style: preserve-3d;
+            will-change: transform, opacity;
+            box-shadow: 0 40px 100px rgba(0,0,0,0.9);
+            cursor: pointer;
+        }
+
+        .content-card.speaking {
+            border-color: var(--primary);
+            box-shadow: 0 0 60px var(--primary-glow);
+        }
+
+        .pokemon-title {
+            font-family: 'Syncopate', sans-serif;
+            letter-spacing: -1px;
+            background: linear-gradient(to bottom, #fff 0%, #aaa 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .pokedex-number {
+            font-family: 'Space Mono', monospace;
+            color: var(--primary);
+            font-size: 0.75rem;
+            letter-spacing: 3px;
+        }
+
+        .data-label {
+            font-family: 'Space Mono', monospace;
+            font-size: 0.6rem;
+            color: #555;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .evolution-panel {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 1.5rem;
+            margin-top: 1.5rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .evo-method-badge {
+            font-size: 0.65rem;
+            background: var(--primary);
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-family: 'Space Mono', monospace;
+            display: inline-block;
+            margin-top: 5px;
+        }
+
+        .nav-ui {
+            position: fixed;
+            top: 40px;
+            right: 40px;
+            z-index: 100;
+        }
+
+        #search-input {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.1);
+            padding: 14px 28px;
+            border-radius: 100px;
+            color: white;
+            outline: none;
+            width: 240px;
+            transition: all 0.5s cubic-bezier(0.19, 1, 0.22, 1);
+        }
+
+        #search-input:focus { width: 350px; border-color: var(--primary); }
+
+        #loader {
+            position: fixed;
+            inset: 0;
+            background: #000;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .pokemon-gif {
+            image-rendering: pixelated;
+            transform: scale(2.2);
+            transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .content-card:hover .pokemon-gif {
+            transform: scale(2.8) translateZ(60px);
+        }
+
+        .scan-line {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 2px;
+            background: var(--primary);
+            opacity: 0.3;
+            animation: scan 3s linear infinite;
+            pointer-events: none;
+        }
+
+        @keyframes scan {
+            0% { top: 0; }
+            100% { top: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loader">
+        <div class="font-bold tracking-[10px] text-red-600 text-[10px]">NEXUS_LINK_START</div>
+        <div class="w-48 h-[1px] bg-white/10 mt-6 relative">
+            <div id="load-bar" class="absolute h-full bg-red-600 w-0 transition-all duration-700"></div>
+        </div>
+    </div>
+
+    <div class="vignette"></div>
+    <div id="canvas-container"></div>
+
+    <div class="nav-ui">
+        <input type="text" id="search-input" placeholder="ID OU NOME DO POKÉMON">
+    </div>
+
+    <main id="scroll-container"></main>
+
+    <script>
+        const state = {
+            loaded: 0,
+            total: 1025,
+            isFetching: false,
+            batch: 6,
+            speaking: false,
+            evolutionCache: new Map()
+        };
+
+        let scene, camera, renderer, particles;
+
+        function initEngine() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            const geometry = new THREE.BufferGeometry();
+            const vertices = [];
+            for (let i = 0; i < 1500; i++) {
+                vertices.push(THREE.MathUtils.randFloatSpread(100), THREE.MathUtils.randFloatSpread(100), THREE.MathUtils.randFloatSpread(100));
+            }
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            particles = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xff1f44, size: 0.05, transparent: true, opacity: 0.2 }));
+            scene.add(particles);
+
+            camera.position.z = 20;
+            animate();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            particles.rotation.y += 0.0003;
+            renderer.render(scene, camera);
+        }
+
+        // Tradução de Métodos de Evolução
+        function getMethodTranslation(trigger, details) {
+            if (!trigger) return "Forma Final";
+
+            const detail = details[0];
+            switch(trigger.name) {
+                case 'level-up':
+                    let levelStr = detail.min_level ? `Nível ${detail.min_level}` : "Subir Nível";
+                    if (detail.min_happiness) levelStr += " + Felicidade";
+                    if (detail.held_item) levelStr += ` + Segurando ${detail.held_item.name}`;
+                    if (detail.known_move) levelStr += ` + Conhecendo ${detail.known_move.name}`;
+                    if (detail.location) levelStr += ` em ${detail.location.name}`;
+                    return levelStr;
+                case 'use-item':
+                    return `Usar ${detail.item.name.replace('-', ' ')}`;
+                case 'trade':
+                    return detail.held_item ? `Troca com ${detail.held_item.name}` : "Troca Simples";
+                case 'shed':
+                    return "Espaço na Equipa + Pokébola";
+                default:
+                    return "Método Especial";
+            }
+        }
+
+        async function getEvolutionData(speciesUrl, currentName) {
+            try {
+                const species = await fetch(speciesUrl).then(r => r.json());
+                const evoChain = await fetch(species.evolution_chain.url).then(r => r.json());
+
+                let evoData = null;
+                const traverse = (node) => {
+                    if (node.species.name === currentName) {
+                        if (node.evolves_to.length > 0) {
+                            const next = node.evolves_to[0];
+                            evoData = {
+                                nextName: next.species.name,
+                                method: getMethodTranslation(next.evolution_details[0]?.trigger, next.evolution_details)
+                            };
+                        }
+                        return;
+                    }
+                    node.evolves_to.forEach(traverse);
+                };
+
+                traverse(evoChain.chain);
+                return evoData || { nextName: "Final", method: "Evolução Máxima" };
+            } catch (e) {
+                return { nextName: "Dados Offline", method: "Desconhecido" };
+            }
+        }
+
+        async function playPokedex(name, id, cardElement) {
+            if (state.speaking) window.speechSynthesis.cancel();
+
+            try {
+                cardElement.classList.add('speaking');
+                state.speaking = true;
+
+                const res = await fetch(`https://pokeapi.co/api/v2/pokemon-species/${id}`);
+                const data = await res.json();
+                const evo = await getEvolutionData(`https://pokeapi.co/api/v2/pokemon-species/${id}`, name.toLowerCase());
+
+                let entryText = data.flavor_text_entries.find(e => e.language.name === 'pt-br')?.flavor_text ||
+                                data.flavor_text_entries.find(e => e.language.name === 'en')?.flavor_text;
+
+                entryText = entryText.replace(/[\n\f]/g, ' ');
+
+                const evoSpeech = evo.nextName !== "Final" ?
+                    `. Evolui para ${evo.nextName} através de ${evo.method}.` :
+                    ". Este Pokémon está na sua forma final.";
+
+                const msg = new SpeechSynthesisUtterance();
+                msg.text = `${name}. ${entryText} ${evoSpeech}`;
+                msg.rate = 1.0;
+                msg.pitch = 0.8;
+
+                const voices = window.speechSynthesis.getVoices();
+                msg.voice = voices.find(v => v.lang.startsWith('pt')) || voices[0];
+
+                msg.onend = () => {
+                    cardElement.classList.remove('speaking');
+                    state.speaking = false;
+                };
+
+                window.speechSynthesis.speak(msg);
+            } catch (err) {
+                state.speaking = false;
+                cardElement.classList.remove('speaking');
+            }
+        }
+
+        async function createSection(data) {
+            const container = document.getElementById('scroll-container');
+            const section = document.createElement('section');
+            section.className = 'scroll-section';
+            section.id = `pokemon-${data.id}`;
+
+            const gifUrl = data.sprites.other.showdown.front_default ||
+                           data.sprites.versions['generation-v']['black-white'].animated.front_default ||
+                           data.sprites.front_default;
+
+            const types = data.types.map(t => `<span class="text-[9px] font-bold px-3 py-1 rounded-full bg-white/5 border border-white/10 uppercase">${t.type.name}</span>`).join('');
+
+            // Busca inicial de evolução
+            const evoInfo = await getEvolutionData(data.species.url, data.name);
+
+            section.innerHTML = `
+                <div class="content-card" onclick="playPokedex('${data.name}', ${data.id}, this)">
+                    <div class="scan-line"></div>
+                    <div class="pokedex-number">NEXUS_SCAN #${data.id.toString().padStart(4, '0')}</div>
+                    <h2 class="pokemon-title text-4xl font-bold mt-2 mb-4 uppercase">${data.name}</h2>
+                    <div class="flex gap-2 mb-4">${types}</div>
+
+                    <div class="relative py-16 flex justify-center items-center h-52">
+                        <div class="absolute inset-0 bg-red-600/5 blur-[80px] rounded-full"></div>
+                        <img src="${gifUrl}" class="pokemon-gif w-24 h-24 object-contain relative z-10" alt="${data.name}">
+                    </div>
+
+                    <div class="evolution-panel">
+                        <div class="data-label mb-2">Protocolo de Evolução</div>
+                        <div class="flex justify-between items-end">
+                            <div>
+                                <div class="text-sm font-bold uppercase tracking-tighter">${evoInfo.nextName}</div>
+                                <div class="evo-method-badge">${evoInfo.method}</div>
+                            </div>
+                            <div class="text-[10px] text-gray-600 font-mono">ESTÁVEL</div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4 mt-6 border-t border-white/5 pt-6">
+                        <div>
+                            <div class="data-label">Massa</div>
+                            <div class="text-lg font-bold">${data.weight/10} KG</div>
+                        </div>
+                        <div>
+                            <div class="data-label">Escala</div>
+                            <div class="text-lg font-bold">${data.height/10} M</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            container.appendChild(section);
+
+            const card = section.querySelector('.content-card');
+
+            section.addEventListener('mousemove', (e) => {
+                const rect = card.getBoundingClientRect();
+                const x = (e.clientX - rect.left) / rect.width - 0.5;
+                const y = (e.clientY - rect.top) / rect.height - 0.5;
+                gsap.to(card, { rotateY: x * 20, rotateX: -y * 20, transformPerspective: 1500, duration: 0.4 });
+            });
+
+            section.addEventListener('mouseleave', () => {
+                gsap.to(card, { rotateY: -10, rotateX: 0, duration: 1 });
+            });
+
+            gsap.fromTo(card,
+                { opacity: 0, x: -50, rotateY: -30 },
+                {
+                    opacity: 1, x: 0, rotateY: -10,
+                    duration: 1,
+                    scrollTrigger: { trigger: section, start: "top 70%" }
+                }
+            );
+
+            gsap.to(camera.position, {
+                y: - (data.id - 1) * 20,
+                scrollTrigger: { trigger: section, scrub: 1 }
+            });
+        }
+
+        async function fetchBatch() {
+            if (state.isFetching || state.loaded >= state.total) return;
+            state.isFetching = true;
+
+            const start = state.loaded + 1;
+            const end = Math.min(start + state.batch, state.total);
+
+            try {
+                const reqs = [];
+                for (let i = start; i <= end; i++) {
+                    reqs.push(fetch(`https://pokeapi.co/api/v2/pokemon/${i}`).then(r => r.json()));
+                }
+
+                const results = await Promise.all(reqs);
+                for(const data of results) {
+                    await createSection(data);
+                }
+
+                state.loaded = end;
+                document.getElementById('load-bar').style.width = `${(state.loaded/state.total)*100}%`;
+
+                if (start === 1) {
+                    gsap.to("#loader", { opacity: 0, duration: 1, onComplete: () => document.getElementById('loader').remove() });
+                }
+
+                ScrollTrigger.refresh();
+            } catch(e) { console.error("Erro na Matrix."); }
+            finally { state.isFetching = false; }
+        }
+
+        window.addEventListener('scroll', () => {
+            if ((window.innerHeight + window.scrollY) >= document.body.offsetHeight - 1000) fetchBatch();
+        });
+
+        document.getElementById('search-input').addEventListener('keypress', async (e) => {
+            if (e.key === 'Enter') {
+                const query = e.target.value.toLowerCase().trim();
+                if (!query) return;
+                try {
+                    const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${query}`);
+                    const data = await res.json();
+                    if (!document.getElementById(`pokemon-${data.id}`)) await createSection(data);
+                    window.scrollTo({ top: document.getElementById(`pokemon-${data.id}`).offsetTop, behavior: 'smooth' });
+                } catch (err) {
+                    gsap.to(e.target, { x: 5, repeat: 5, yoyo: true, duration: 0.05 });
+                }
+            }
+        });
+
+        window.onload = () => {
+            gsap.registerPlugin(ScrollTrigger);
+            initEngine();
+            fetchBatch();
+            window.speechSynthesis.getVoices();
+        };
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
